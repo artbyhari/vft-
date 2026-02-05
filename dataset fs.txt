@@ -1,0 +1,13 @@
+dataset/
+├── correct_form/
+│   ├── squat_correct_1.jpg
+│   └── pushup_correct_1.jpg
+├── incorrect_back_rounded/
+│   ├── squat_error_1.jpg
+│   └── pushup_error_1.jpg
+├── incorrect_knees_in/
+│   ├── squat_error_2.jpg
+│   └── squat_error_3.jpg
+└── incorrect_shallow_squat/
+    ├── squat_error_4.jpg
+    └── squat_error_5.jpg

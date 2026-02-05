@@ -1,0 +1,1098 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <base target="_self">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Solo Leveling Fitness System</title>
+    <meta name="description" content="Track your hunter training progress with this Solo Leveling inspired fitness system">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: "#0f172a",
+                        secondary: "#1e293b",
+                        accent: "#3b82f6", /* New Blue Accent */
+                        dark: "#020617",
+                        danger: "#ef4444",
+                        success: "#10b981",
+                        purpleAccent: "#6366f1" /* New Purple Accent */
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        title: ['"Press Start 2P"', 'cursive']
+                    },
+                    animation: {
+                        'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                        'float': 'float 3s ease-in-out infinite'
+                    },
+                    keyframes: {
+                        float: {
+                            '0%, 100%': { transform: 'translateY(0)' },
+                            '50%': { transform: 'translateY(-10px)' }
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Press+Start+2P&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background: radial-gradient(circle at center, #0f172a 0%, #020617 100%);
+        }
+        .progress-bar {
+            background: linear-gradient(90deg, #3b82f6 0%, #6366f1 100%);
+            box-shadow: 0 0 10px rgba(59, 130, 246, 0.5);
+        }
+        .glow-text {
+            text-shadow: 0 0 5px rgba(59, 130, 246, 0.7);
+        }
+        .card-hover {
+            transition: all 0.3s ease;
+        }
+        .card-hover:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.3);
+        }
+        .quest-complete {
+            background: linear-gradient(135deg, #1e293b 0%, #334155 100%);
+            border-left: 4px solid #10b981;
+        }
+        .quest-incomplete {
+            background: #1e293b;
+        }
+        .quest-btn:hover:not(:disabled) {
+            transform: scale(1.05);
+        }
+        .quest-btn:active:not(:disabled) {
+            transform: scale(0.95);
+        }
+        .modal {
+            background-color: rgba(0, 0, 0, 0.75);
+        }
+        .stat-point-btn {
+            @apply ml-2 w-8 h-8 flex items-center justify-center text-sm font-extrabold text-white bg-accent rounded-full transition-all duration-200 transform hover:scale-110 active:scale-95;
+        }
+        .nav-btn.active .fa-solid {
+            color: #3b82f6; /* Accent color for active icon */
+        }
+        .nav-btn.active span {
+            color: #3b82f6; /* Accent color for active text */
+        }
+        .nav-btn:not(.active) .fa-solid {
+            color: #9ca3af; /* Gray color for inactive icon */
+        }
+        .nav-btn:not(.active) span {
+            color: #9ca3af; /* Gray color for inactive text */
+        }
+        #training-page video, #training-page canvas {
+            max-width: 100%;
+            height: auto;
+            border-radius: 0.75rem;
+        }
+        #training-page {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+            align-items: center;
+        }
+    </style>
+</head>
+<body class="text-white min-h-screen flex flex-col">
+    <header class="bg-gradient-to-r from-primary to-secondary py-4 px-6 shadow-lg border-b border-accent/20 sticky top-0 z-10">
+        <div class="container mx-auto flex justify-between items-center">
+            <h1 class="text-xl md:text-2xl font-bold text-accent glow-text font-title">
+                <i class="fas fa-fire mr-2"></i> HUNTER SYSTEM
+            </h1>
+            <div class="flex items-center space-x-4">
+                <div id="stat-points-container" class="relative hidden">
+                    <button id="stat-points-btn" class="w-10 h-10 rounded-full bg-accent/10 border border-accent/30 flex items-center justify-center">
+                        <i class="fas fa-bolt text-accent"></i>
+                        <span id="stat-points-display" class="absolute -top-2 -right-2 bg-danger text-xs font-bold rounded-full w-5 h-5 flex items-center justify-center">0</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+    <main class="container mx-auto px-4 py-6 flex-1">
+        <!-- Content will be dynamically injected here -->
+        <div id="content-container"></div>
+    </main>
+    <!-- Bottom Navigation -->
+    <nav class="bg-gradient-to-t from-primary to-secondary border-t border-accent/20 py-3 px-6 sticky bottom-0 z-10">
+        <div class="container mx-auto flex justify-around">
+            <button class="flex flex-col items-center text-xs relative nav-btn active" data-page="dashboard">
+                <i class="fas fa-home text-accent mb-1 text-lg"></i>
+                <span>Dashboard</span>
+            </button>
+            <button class="flex flex-col items-center text-xs relative nav-btn" data-page="quests">
+                <i class="fas fa-tasks text-gray-400 mb-1 text-lg"></i>
+                <span>Quests</span>
+            </button>
+            <button class="flex flex-col items-center text-xs relative nav-btn" data-page="inventory">
+                <i class="fas fa-archive text-gray-400 mb-1 text-lg"></i>
+                <span>Inventory</span>
+            </button>
+            <button class="flex flex-col items-center text-xs relative nav-btn" data-page="skills">
+                <i class="fas fa-scroll text-gray-400 mb-1 text-lg"></i>
+                <span>Skills</span>
+            </button>
+            <button class="flex flex-col items-center text-xs relative nav-btn" data-page="training">
+                <i class="fas fa-video text-gray-400 mb-1 text-lg"></i>
+                <span>Training</span>
+            </button>
+            <button id="reset-btn" class="flex flex-col items-center text-xs relative nav-btn" data-page="reset">
+                <i class="fas fa-sync-alt text-gray-400 mb-1 text-lg"></i>
+                <span>Reset</span>
+            </button>
+        </div>
+    </nav>
+    <!-- Modals (Initially hidden) -->
+    <div id="quest-modal" class="modal fixed inset-0 z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-dark w-full max-w-md p-6 rounded-2xl shadow-2xl space-y-4 border border-accent/20">
+            <h3 class="text-2xl font-bold text-center text-accent">Add a New Quest</h3>
+            <div class="space-y-2">
+                <label for="new-quest-name" class="block text-gray-400">Quest Name</label>
+                <input type="text" id="new-quest-name" class="w-full bg-secondary text-gray-200 rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-accent" placeholder="e.g., '200 Sit-ups'">
+            </div>
+            <div class="space-y-2">
+                <label for="new-quest-type" class="block text-gray-400">Stat to Increase</label>
+                <select id="new-quest-type" class="w-full bg-secondary text-gray-200 rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-accent">
+                    <option value="strength">Strength</option>
+                    <option value="agility">Agility</option>
+                    <option value="stamina">Stamina</option>
+                    <option value="intelligence">Intelligence</option>
+                </select>
+            </div>
+            <div class="space-y-2">
+                <label for="new-quest-goal" class="block text-gray-400">Quest Goal (e.g., 200)</label>
+                <input type="number" id="new-quest-goal" class="w-full bg-secondary text-gray-200 rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-accent" placeholder="Enter a number" value="100">
+            </div>
+            <div class="flex justify-end space-x-2">
+                <button id="cancel-add-quest-btn" class="px-4 py-2 rounded-full font-bold text-gray-200 bg-gray-700 hover:bg-gray-600 transition-colors">Cancel</button>
+                <button id="confirm-add-quest-btn" class="px-4 py-2 rounded-full font-bold text-dark bg-accent hover:bg-accent/80 transition-colors">Add Quest</button>
+            </div>
+        </div>
+    </div>
+    <div id="stat-modal" class="modal fixed inset-0 z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-dark w-full max-w-sm p-6 rounded-2xl shadow-2xl space-y-4 border border-accent/20">
+            <h3 class="text-2xl font-bold text-center text-accent">Allocate Stats</h3>
+            <p class="text-center text-gray-400">You have <span id="modal-stat-points-display" class="font-extrabold text-lg text-danger">0</span> stat points.</p>
+            <div class="space-y-3">
+                <div class="flex justify-between items-center bg-secondary p-3 rounded-lg">
+                    <span>Strength</span>
+                    <button class="stat-point-btn" data-stat="strength"><i class="fas fa-plus"></i></button>
+                </div>
+                <div class="flex justify-between items-center bg-secondary p-3 rounded-lg">
+                    <span>Agility</span>
+                    <button class="stat-point-btn" data-stat="agility"><i class="fas fa-plus"></i></button>
+                </div>
+                <div class="flex justify-between items-center bg-secondary p-3 rounded-lg">
+                    <span>Stamina</span>
+                    <button class="stat-point-btn" data-stat="stamina"><i class="fas fa-plus"></i></button>
+                </div>
+                <div class="flex justify-between items-center bg-secondary p-3 rounded-lg">
+                    <span>Intelligence</span>
+                    <button class="stat-point-btn" data-stat="intelligence"><i class="fas fa-plus"></i></button>
+                </div>
+            </div>
+            <div class="flex justify-end mt-4">
+                <button id="close-stat-modal-btn" class="px-4 py-2 rounded-full font-bold text-dark bg-accent hover:bg-accent/80 transition-colors">Done</button>
+            </div>
+        </div>
+    </div>
+    <div id="reset-modal" class="modal fixed inset-0 z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-dark p-8 rounded-xl shadow-2xl text-center space-y-4 max-w-sm border border-danger">
+            <p class="text-xl font-bold text-danger">RESET SYSTEM?</p>
+            <p class="text-gray-400">This action will erase all of your progress permanently. This cannot be undone.</p>
+            <div class="flex justify-center space-x-4 mt-6">
+                <button id="cancel-reset-modal-btn" class="px-6 py-2 rounded-full font-bold text-gray-200 bg-secondary hover:bg-gray-700 transition-colors">Cancel</button>
+                <button id="confirm-reset-modal-btn" class="px-6 py-2 rounded-full font-bold text-white bg-danger hover:bg-danger/80 transition-colors">Reset</button>
+            </div>
+        </div>
+    </div>
+    <!-- Notification Toast -->
+    <div id="toast" class="fixed top-4 right-4 text-white px-4 py-2 rounded-lg shadow-lg transform translate-x-full transition-transform duration-300 z-50 hidden">
+        <div class="flex items-center">
+            <i id="toast-icon" class="fas fa-check-circle mr-2"></i>
+            <span id="toast-message">Quest completed!</span>
+        </div>
+    </div>
+    <script>
+        // Use a unique ID for this app to store data
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'solo-leveling-app';
+        // Initial state
+        let state = {
+            player: {
+                name: "Jin-Woo",
+                level: 1,
+                exp: 0,
+                expToLevelUp: 1000,
+                stats: {
+                    strength: 10,
+                    agility: 10,
+                    stamina: 10,
+                    intelligence: 10
+                },
+                statPoints: 0,
+                rank: "E-Rank Hunter",
+                lastQuestDate: null
+            },
+            quests: [
+                { id: 1, name: "100 Push-ups", description: "Complete 100 push-ups to increase strength", stat: "strength", xp: 50, reward: 5, completed: false, progress: 0, goal: 100 },
+                { id: 2, name: "5km Run", description: "Run 5 kilometers to boost stamina", stat: "stamina", xp: 50, reward: 5, completed: false, progress: 0, goal: 5 },
+                { id: 3, name: "Study 1 Hour", description: "Study for 1 hour to enhance intelligence", stat: "intelligence", xp: 50, reward: 5, completed: false, progress: 0, goal: 60 }
+            ],
+            penaltyQuests: [
+                { id: 10, name: "200 Push-ups", description: "Complete 200 push-ups", stat: "strength" },
+                { id: 11, name: "200 Squats", description: "Complete 200 squats", stat: "strength" },
+                { id: 12, name: "20 KM Run", description: "Run 20 kilometers", stat: "stamina" }
+            ],
+            hasPenalty: false,
+            activePage: 'dashboard',
+            inventory: [],
+            skills: [
+                { id: 'shadow-extraction', name: 'Shadow Extraction', description: 'Extract EXP from thin air once a day.', icon: 'fa-skull', unlocked: false, cooldown: null, cooldownDuration: 24 * 60 * 60 * 1000, effect: { exp: 500 } },
+                { id: 'ruler-authority', name: 'Ruler\'s Authority', description: 'Unleashed at Level 10.', icon: 'fa-shield-alt', unlocked: false, requiredLevel: 10 }
+            ],
+            domElements: {}
+        };
+        // DOM Elements
+        const contentContainer = document.getElementById('content-container');
+        const statPointsContainer = document.getElementById('stat-points-container');
+        const statPointsDisplay = document.getElementById('stat-points-display');
+        const statPointsBtn = document.getElementById('stat-points-btn');
+        const questModal = document.getElementById('quest-modal');
+        const statModal = document.getElementById('stat-modal');
+        const resetModal = document.getElementById('reset-modal');
+        const newQuestNameInput = document.getElementById('new-quest-name');
+        const newQuestTypeSelect = document.getElementById('new-quest-type');
+        const newQuestGoalInput = document.getElementById('new-quest-goal');
+        const cancelAddQuestBtn = document.getElementById('cancel-add-quest-btn');
+        const confirmAddQuestBtn = document.getElementById('confirm-add-quest-btn');
+        const closeStatModalBtn = document.getElementById('close-stat-modal-btn');
+        const modalStatPointsDisplay = document.getElementById('modal-stat-points-display');
+        const statPointBtns = statModal.querySelectorAll('.stat-point-btn');
+        const toast = document.getElementById('toast');
+        const toastMessage = document.getElementById('toast-message');
+        const toastIcon = document.getElementById('toast-icon');
+        const navButtons = document.querySelectorAll('.nav-btn');
+        const resetBtn = document.getElementById('reset-btn');
+        const cancelResetModalBtn = document.getElementById('cancel-reset-modal-btn');
+        const confirmResetModalBtn = document.getElementById('confirm-reset-modal-btn');
+        // Global Vars for Training
+        let pose, video, canvas, ctx, animationFrameId;
+        let pushupCount = 0;
+        let hasReachedBottom = false;
+        let lastRepTime = 0;
+        let repCooldown = 800; // 0.8 second cooldown between reps to prevent double counting
+        let currentStage = "start"; // start, down, up
+
+        // Helper Functions
+        /**
+         * Saves the current state to localStorage.
+         */
+        function saveState() {
+            try {
+                localStorage.setItem(appId, JSON.stringify(state));
+            } catch (e) {
+                console.error("Failed to save state to localStorage", e);
+            }
+        }
+        /**
+         * Loads the state from localStorage or initializes it.
+         */
+        function loadState() {
+            try {
+                const savedState = localStorage.getItem(appId);
+                if (savedState) {
+                    const parsedState = JSON.parse(savedState);
+                    state.player = { ...state.player, ...parsedState.player };
+                    state.quests = parsedState.quests;
+                    state.hasPenalty = parsedState.hasPenalty;
+                    state.activePage = parsedState.activePage || 'dashboard';
+                    state.inventory = parsedState.inventory;
+                    state.skills = parsedState.skills;
+                }
+            } catch (e) {
+                console.error("Failed to load state from localStorage", e);
+            }
+        }
+        /**
+         * Shows a toast notification.
+         * @param {string} message The message to display.
+         * @param {string} type 'success' or 'danger'.
+         */
+        function showToast(message, type = 'success') {
+            toast.className = `fixed top-4 right-4 text-white px-4 py-2 rounded-lg shadow-lg transform translate-x-full transition-transform duration-300 z-50 flex items-center`;
+            toast.classList.remove('bg-danger', 'bg-success', 'hidden');
+            toast.classList.add(type === 'success' ? 'bg-success' : 'bg-danger');
+            toastIcon.className = `fas mr-2 ${type === 'success' ? 'fa-check-circle' : 'fa-exclamation-triangle'}`;
+            toastMessage.textContent = message;
+            setTimeout(() => {
+                toast.classList.remove('translate-x-full');
+            }, 50);
+            setTimeout(() => {
+                toast.classList.add('translate-x-full');
+                setTimeout(() => {
+                    toast.classList.add('hidden');
+                }, 300);
+            }, 3000);
+        }
+        /**
+         * Checks for level up and updates stats accordingly.
+         */
+        function checkLevelUp() {
+            const { player } = state;
+            if (player.exp >= player.expToLevelUp) {
+                player.level++;
+                player.exp -= player.expToLevelUp; // Carry over excess EXP
+                player.expToLevelUp = Math.round(player.expToLevelUp * 1.5); // Increase EXP required for next level
+                // Give a stat point potion instead of direct points
+                state.inventory.push({
+                    id: crypto.randomUUID(), 
+                    name: "Stat Point Potion", 
+                    icon: "fa-bolt", 
+                    type: "consumable", 
+                    effect: "Adds 1 stat point"
+                });
+                state.skills.forEach(skill => {
+                    if (skill.requiredLevel && player.level >= skill.requiredLevel) {
+                        skill.unlocked = true;
+                    }
+                });
+                showToast(`Level Up! You are now Level ${player.level}! You found a Stat Point Potion!`, 'success');
+            }
+        }
+        /**
+         * Renders the dashboard page content.
+         */
+        function renderDashboard() {
+            const { player } = state;
+            contentContainer.innerHTML = `
+                <section id="dashboard-page" class="mb-8">
+                    <!-- Player Profile -->
+                    <div class="mb-8 bg-secondary/50 rounded-xl p-6 shadow-lg border border-accent/10 backdrop-blur-sm">
+                        <div class="flex items-center space-x-4 mb-6">
+                            <div class="relative">
+                                <img src="https://placehold.co/64x64/3b82f6/020617?text=JW" alt="Hunter avatar" class="w-16 h-16 rounded-full border-2 border-accent object-cover">
+                                <div id="level-display" class="absolute -bottom-1 -right-1 bg-accent text-dark text-xs font-bold rounded-full px-2 py-1">Lv.${player.level}</div>
+                            </div>
+                            <div>
+                                <h2 class="text-xl font-bold glow-text">${player.name}</h2>
+                                <p class="text-sm text-gray-400" id="rank-display">${player.rank}</p>
+                            </div>
+                        </div>
+                        <!-- XP Progress -->
+                        <div class="mb-6">
+                            <div class="flex justify-between text-sm mb-1">
+                                <span>Experience</span>
+                                <span id="xp-progress-text">${player.exp}/${player.expToLevelUp} XP</span>
+                            </div>
+                            <div class="h-3 w-full bg-gray-700 rounded-full overflow-hidden">
+                                <div id="xp-bar" class="h-full progress-bar rounded-full" style="width: ${(player.exp / player.expToLevelUp) * 100}%"></div>
+                            </div>
+                        </div>
+                        <!-- Stats Grid -->
+                        <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                            <div class="bg-primary/50 rounded-lg p-3 text-center border border-accent/10 card-hover flex flex-col justify-center items-center">
+                                <div class="text-accent mb-1"><i class="fas fa-fist-raised text-2xl"></i></div>
+                                <h3 class="text-sm font-medium mb-1">Strength</h3>
+                                <div class="text-xl font-bold glow-text" id="stat-strength">${player.stats.strength}</div>
+                            </div>
+                            <div class="bg-primary/50 rounded-lg p-3 text-center border border-accent/10 card-hover flex flex-col justify-center items-center">
+                                <div class="text-accent mb-1"><i class="fas fa-running text-2xl"></i></div>
+                                <h3 class="text-sm font-medium mb-1">Agility</h3>
+                                <div class="text-xl font-bold glow-text" id="stat-agility">${player.stats.agility}</div>
+                            </div>
+                            <div class="bg-primary/50 rounded-lg p-3 text-center border border-accent/10 card-hover flex flex-col justify-center items-center">
+                                <div class="text-accent mb-1"><i class="fas fa-heartbeat text-2xl"></i></div>
+                                <h3 class="text-sm font-medium mb-1">Stamina</h3>
+                                <div class="text-xl font-bold glow-text" id="stat-stamina">${player.stats.stamina}</div>
+                            </div>
+                            <div class="bg-primary/50 rounded-lg p-3 text-center border border-accent/10 card-hover flex flex-col justify-center items-center">
+                                <div class="text-accent mb-1"><i class="fas fa-brain text-2xl"></i></div>
+                                <h3 class="text-sm font-medium mb-1">Intelligence</h3>
+                                <div class="text-xl font-bold glow-text" id="stat-intelligence">${player.stats.intelligence}</div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            `;
+        }
+        /**
+         * Renders the quests page content.
+         */
+        function renderQuestsPage() {
+            let questListHtml = '';
+            state.quests.forEach(quest => {
+                const buttonStatus = quest.completed ? 'disabled' : '';
+                const buttonText = quest.completed ? '<i class="fas fa-check mr-1"></i> Completed' : 'Start';
+                const buttonClasses = quest.completed ? 'bg-success/20 text-success border border-success/30' : 'bg-accent text-dark hover:bg-accent/80';
+                const questStatusClass = quest.completed ? 'quest-complete' : 'quest-incomplete';
+                questListHtml += `
+                    <div class="rounded-lg p-4 shadow flex flex-col sm:flex-row justify-between items-center transition-all ${questStatusClass} border">
+                        <div class="flex-1 w-full sm:w-auto">
+                            <h3 class="font-medium ${quest.completed ? 'text-gray-400' : 'text-white'}">${quest.name}</h3>
+                            <p class="text-xs ${quest.completed ? 'text-gray-500' : 'text-gray-300'}">${quest.description}</p>
+                            ${!quest.completed ? `
+                            <div class="mt-2">
+                                <div class="h-2 w-full bg-gray-700 rounded-full mb-1">
+                                    <div class="h-full progress-bar rounded-full" style="width: ${(quest.progress / quest.goal) * 100}%"></div>
+                                </div>
+                                <div class="flex justify-between text-xs">
+                                    <span>Progress</span>
+                                    <span>${quest.progress}/${quest.goal}</span>
+                                </div>
+                            </div>
+                            ` : ''}
+                        </div>
+                        <button class="mt-4 sm:mt-0 sm:ml-4 px-3 py-2 rounded text-sm font-medium transition-colors quest-btn w-full sm:w-auto ${buttonClasses}" 
+                                data-id="${quest.id}" ${buttonStatus}>
+                            ${buttonText}
+                        </button>
+                    </div>
+                `;
+            });
+            let penaltyHtml = '';
+            if (state.hasPenalty) {
+                let penaltyQuestListHtml = '';
+                state.penaltyQuests.forEach(pQuest => {
+                    penaltyQuestListHtml += `
+                        <div class="rounded-lg p-4 shadow flex flex-col sm:flex-row justify-between items-center transition-all bg-danger/10 border-danger border">
+                            <div class="flex-1 w-full sm:w-auto">
+                                <h3 class="font-medium text-danger">${pQuest.name}</h3>
+                                <p class="text-xs text-gray-300">${pQuest.description}</p>
+                            </div>
+                        </div>
+                    `;
+                });
+                penaltyHtml = `
+                    <div id="penalty-module" class="bg-danger/20 rounded-xl p-4 shadow-lg border border-danger">
+                        <h2 class="text-xl font-bold text-danger text-center"><i class="fas fa-skull-crossbones mr-2"></i>PENALTY QUEST!</h2>
+                        <p class="text-center text-gray-300 my-2">You have failed to complete your Daily Quest. Complete this to avoid a stat reduction!</p>
+                        <div class="space-y-3 mt-4">
+                            ${penaltyQuestListHtml}
+                        </div>
+                        <div class="flex flex-col md:flex-row justify-center space-y-2 md:space-y-0 md:space-x-4 mt-4">
+                            <button id="complete-penalty-btn" class="w-full md:w-auto px-6 py-3 rounded-full font-bold text-white bg-danger hover:bg-danger/80 transition-all duration-300 shadow-lg">
+                                Complete Penalty
+                            </button>
+                            <button id="accept-penalty-btn" class="w-full md:w-auto px-6 py-3 rounded-full font-bold text-danger bg-dark hover:bg-dark/80 transition-all duration-300 shadow-lg">
+                                Accept Stat Reduction
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }
+            contentContainer.innerHTML = `
+                <section id="quests-page" class="mb-8">
+                    <div class="flex justify-between items-center mb-4">
+                        <h2 class="text-xl font-bold glow-text">
+                            <i class="fas fa-tasks mr-2 text-accent"></i> DAILY QUESTS
+                        </h2>
+                        <div class="flex items-center space-x-2">
+                            <button id="add-quest-btn" class="px-3 py-2 rounded-full text-xs font-bold text-dark bg-accent hover:bg-accent/80 transition-colors">
+                                <i class="fas fa-plus mr-1"></i> Add
+                            </button>
+                            <button id="complete-quest-btn" class="px-3 py-2 rounded-full text-xs font-bold text-dark bg-success hover:bg-success/80 transition-colors">
+                                <i class="fas fa-check-circle mr-1"></i> Complete
+                            </button>
+                        </div>
+                    </div>
+                    <div class="space-y-3" id="quests-container">
+                        ${questListHtml}
+                    </div>
+                    ${penaltyHtml}
+                </section>
+            `;
+            // Re-bind event listeners for quests page
+            document.querySelectorAll('.quest-btn').forEach(btn => btn.addEventListener('click', (e) => handleQuestProgress(parseInt(e.currentTarget.dataset.id))));
+            document.getElementById('add-quest-btn').addEventListener('click', () => toggleModal(questModal, true));
+            document.getElementById('complete-quest-btn').addEventListener('click', handleCompleteDailyQuest);
+            if (state.hasPenalty) {
+                document.getElementById('complete-penalty-btn').addEventListener('click', handleCompletePenalty);
+                document.getElementById('accept-penalty-btn').addEventListener('click', handleAcceptPenalty);
+            }
+        }
+        /**
+         * Renders the inventory page content.
+         */
+        function renderInventoryPage() {
+            let inventoryItemsHtml = '';
+            if (state.inventory.length === 0) {
+                inventoryItemsHtml = `<p class="text-center text-gray-400 col-span-full">Your inventory is empty.</p>`;
+            } else {
+                state.inventory.forEach(item => {
+                    const buttonText = item.type === 'consumable' ? 'Use' : 'Equip';
+                    inventoryItemsHtml += `
+                        <div class="bg-secondary rounded-lg p-4 text-center card-hover border border-accent/10 flex flex-col justify-between items-center">
+                            <i class="fas ${item.icon} text-3xl text-accent mb-2"></i>
+                            <p class="font-medium text-sm mb-1">${item.name}</p>
+                            <p class="text-xs text-gray-400">x1</p>
+                            <button class="mt-2 px-3 py-1 rounded-full text-xs font-bold text-dark bg-success hover:bg-success/80 transition-colors use-item-btn" data-id="${item.id}">
+                                ${buttonText}
+                            </button>
+                        </div>
+                    `;
+                });
+            }
+            contentContainer.innerHTML = `
+                <section id="inventory-page" class="mb-8">
+                    <h2 class="text-xl font-bold glow-text mb-4">
+                        <i class="fas fa-archive mr-2 text-accent"></i> INVENTORY
+                    </h2>
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                        ${inventoryItemsHtml}
+                    </div>
+                </section>
+            `;
+            // Re-bind event listeners for inventory page
+            document.querySelectorAll('.use-item-btn').forEach(btn => btn.addEventListener('click', handleUseItem));
+        }
+        /**
+         * Renders the skills page content.
+         */
+        function renderSkillsPage() {
+            let skillsHtml = '';
+            state.skills.forEach(skill => {
+                const isUsable = skill.unlocked && !skill.cooldown;
+                const buttonText = isUsable ? 'Use Skill' : (skill.cooldown ? 'On Cooldown' : 'Locked');
+                const buttonStatus = isUsable ? '' : 'disabled';
+                const buttonClasses = isUsable ? 'bg-accent text-dark hover:bg-accent/80' : 'bg-gray-700 text-gray-500 cursor-not-allowed';
+                const cooldownText = skill.cooldown ? `(Ready in ${Math.ceil((skill.cooldownDuration - (Date.now() - skill.cooldown)) / 1000)}s)` : '';
+                skillsHtml += `
+                    <div class="bg-secondary rounded-lg p-4 flex flex-col items-center card-hover border border-accent/10">
+                        <div class="w-12 h-12 bg-accent/10 rounded-full mb-3 flex items-center justify-center text-accent text-xl">
+                            <i class="fas ${skill.icon}"></i>
+                        </div>
+                        <h3 class="font-medium text-center">${skill.name}</h3>
+                        <p class="text-xs text-gray-400 text-center mt-1 mb-2">${skill.unlocked ? `Unlocked ${cooldownText}` : (skill.requiredLevel ? `Lv.${skill.requiredLevel} Required` : 'Locked')}</p>
+                        <p class="text-xs text-gray-500 text-center">${skill.description}</p>
+                        <button class="mt-4 w-full px-3 py-2 rounded-full text-xs font-bold transition-colors use-skill-btn ${buttonClasses}" data-id="${skill.id}" ${buttonStatus}>
+                            ${buttonText}
+                        </button>
+                    </div>
+                `;
+            });
+            contentContainer.innerHTML = `
+                <section id="skills-page" class="mb-8">
+                    <h2 class="text-xl font-bold glow-text mb-4">
+                        <i class="fas fa-scroll mr-2 text-accent"></i> SKILLS
+                    </h2>
+                    <div class="grid grid-cols-2 md:grid-cols-3 gap-3">
+                        ${skillsHtml}
+                    </div>
+                </section>
+            `;
+            // Re-bind event listeners for skills page
+            document.querySelectorAll('.use-skill-btn').forEach(btn => btn.addEventListener('click', handleUseSkill));
+        }
+        /**
+         * Renders the training page content.
+         */
+        function renderTrainingPage() {
+            contentContainer.innerHTML = `
+                <section id="training-page" class="mb-8">
+                    <h2 class="text-xl font-bold glow-text">
+                        <i class="fas fa-video mr-2 text-accent"></i> TRAINING
+                    </h2>
+                    <p class="text-gray-400 text-sm">
+                        Perform push-ups in front of your camera to get form correction and count your reps!
+                    </p>
+                    <div class="relative w-full max-w-lg mx-auto bg-black rounded-lg overflow-hidden border border-gray-700">
+                        <video id="video-feed" class="w-full h-auto" autoplay playsinline></video>
+                        <canvas id="pose-canvas" class="absolute top-0 left-0 w-full h-full"></canvas>
+                        <div id="training-message" class="absolute bottom-4 left-1/2 -translate-x-1/2 p-2 bg-gray-800 bg-opacity-70 text-white rounded-lg text-sm text-center min-w-[200px]">
+                            Adjust your position to fit in the frame.
+                        </div>
+                    </div>
+                    <div class="flex space-x-4 mt-4">
+                        <button id="start-training-btn" class="px-6 py-3 rounded-full font-bold text-dark bg-accent hover:bg-accent/80 transition-colors">
+                            <i class="fas fa-play mr-2"></i> Start Training
+                        </button>
+                        <button id="stop-training-btn" class="hidden px-6 py-3 rounded-full font-bold text-dark bg-danger hover:bg-danger/80 transition-colors">
+                            <i class="fas fa-stop mr-2"></i> Stop Training
+                        </button>
+                    </div>
+                    <div class="text-center mt-4">
+                        <p class="text-2xl font-bold glow-text">Reps: <span id="pushup-count">0</span></p>
+                    </div>
+                </section>
+            `;
+            // Re-bind event listeners for training page
+            document.getElementById('start-training-btn').addEventListener('click', startTraining);
+            document.getElementById('stop-training-btn').addEventListener('click', stopTraining);
+        }
+        /**
+         * Renders the reset page content.
+         */
+        function renderResetPage() {
+            contentContainer.innerHTML = `
+                <section id="reset-page" class="flex flex-col items-center justify-center h-full text-center p-8">
+                    <h2 class="text-2xl font-bold text-danger mb-4">SYSTEM MANAGEMENT</h2>
+                    <p class="text-gray-400 mb-6 max-w-sm">Use this section to manage your System. Proceed with caution, as some actions are permanent.</p>
+                    <button id="main-reset-btn" class="px-6 py-3 rounded-full font-bold text-white bg-danger hover:bg-danger/80 transition-colors">
+                        <i class="fas fa-sync-alt mr-2"></i> Reset System
+                    </button>
+                </section>
+            `;
+            // Re-bind the reset button listener
+            document.getElementById('main-reset-btn').addEventListener('click', () => toggleModal(resetModal, true));
+        }
+        /**
+         * Updates the UI with the current state data.
+         */
+        function updateUI() {
+            const { player } = state;
+            const currentPage = state.activePage;
+            // Renders the correct page content
+            if (currentPage === 'dashboard') {
+                renderDashboard();
+            } else if (currentPage === 'quests') {
+                renderQuestsPage();
+            } else if (currentPage === 'inventory') {
+                renderInventoryPage();
+            } else if (currentPage === 'skills') {
+                renderSkillsPage();
+            } else if (currentPage === 'training') {
+                renderTrainingPage();
+            } else if (currentPage === 'reset') {
+                renderResetPage();
+            }
+            // Update stat point UI separately since it's in the header
+            if (player.statPoints > 0) {
+                statPointsContainer.classList.remove('hidden');
+                statPointsDisplay.textContent = player.statPoints;
+                if (modalStatPointsDisplay) { // Check if modal is in DOM
+                    modalStatPointsDisplay.textContent = player.statPoints;
+                }
+                statPointBtns.forEach(btn => btn.disabled = false);
+            } else {
+                statPointsContainer.classList.add('hidden');
+                statPointBtns.forEach(btn => btn.disabled = true);
+            }
+            // Check for penalty on every UI update
+            const today = new Date().toDateString();
+            if (player.lastQuestDate && player.lastQuestDate !== today) {
+                const lastDate = new Date(player.lastQuestDate);
+                const yesterday = new Date();
+                yesterday.setDate(yesterday.getDate() - 1);
+                if (lastDate.toDateString() === yesterday.toDateString()) {
+                     state.hasPenalty = true;
+                }
+            } else {
+                state.hasPenalty = false;
+            }
+        }
+        // Event Handlers
+        /**
+         * Handles the progression of a quest.
+         * @param {number} questId The ID of the quest to progress.
+         */
+        function handleQuestProgress(questId) {
+            const quest = state.quests.find(q => q.id === questId);
+            if (!quest || quest.completed) return;
+            quest.progress = Math.min(quest.goal, quest.progress + (quest.goal / 5));
+            if (quest.progress >= quest.goal) {
+                quest.completed = true;
+                state.player.stats[quest.stat] += quest.reward;
+                showToast(`Quest completed! +${quest.reward} ${quest.stat.charAt(0).toUpperCase() + quest.stat.slice(1)}!`, 'success');
+            } else {
+                 showToast(`Quest progress updated for ${quest.name}.`, 'success');
+            }
+            updateUI();
+            saveState();
+        }
+        /**
+         * Handles the completion of the daily quest button click.
+         */
+        function handleCompleteDailyQuest() {
+            const today = new Date().toDateString();
+            if (state.player.lastQuestDate === today) {
+                showToast("You have already completed your daily quest today.", 'danger');
+                return;
+            }
+            const totalXpGained = state.quests.reduce((acc, quest) => {
+                if (quest.completed) return acc + quest.xp;
+                return acc;
+            }, 0);
+            state.player.exp += totalXpGained;
+            state.player.lastQuestDate = today;
+            state.quests.forEach(q => { q.completed = false; q.progress = 0; });
+            checkLevelUp();
+            updateUI();
+            saveState();
+            showToast("Daily Quest Completed! EXP awarded!", 'success');
+        }
+        /**
+         * Handles the completion of the penalty quest.
+         */
+        function handleCompletePenalty() {
+            state.hasPenalty = false;
+            state.player.lastQuestDate = new Date().toDateString();
+            state.quests.forEach(q => { q.completed = false; q.progress = 0; });
+            showToast("Penalty Quest Complete! You've avoided a stat reduction.", 'success');
+            updateUI();
+            saveState();
+        }
+        /**
+         * Handles accepting the stat reduction penalty.
+         */
+        function handleAcceptPenalty() {
+            state.hasPenalty = false;
+            state.player.lastQuestDate = new Date().toDateString();
+            state.player.stats.strength = Math.max(1, state.player.stats.strength - 1);
+            state.player.stats.agility = Math.max(1, state.player.stats.agility - 1);
+            state.player.stats.stamina = Math.max(1, state.player.stats.stamina - 1);
+            state.player.stats.intelligence = Math.max(1, state.player.stats.intelligence - 1);
+            state.quests.forEach(q => { q.completed = false; q.progress = 0; });
+            showToast("Penalty accepted. All stats reduced by 1.", 'danger');
+            updateUI();
+            saveState();
+        }
+        /**
+         * Handles the 'Use' button click for an item.
+         * @param {Event} event The click event.
+         */
+        function handleUseItem(event) {
+            const itemId = event.currentTarget.dataset.id;
+            const itemIndex = state.inventory.findIndex(item => item.id === itemId);
+            if (itemIndex > -1) {
+                const item = state.inventory[itemIndex];
+                if (item.name === "Stat Point Potion") {
+                    state.player.statPoints += 1;
+                    state.inventory.splice(itemIndex, 1);
+                    showToast("You gained 1 Stat Point!", 'success');
+                } else {
+                    showToast("This item has no effect yet.", 'danger');
+                }
+                updateUI();
+                saveState();
+            }
+        }
+        /**
+         * Handles the 'Use Skill' button click.
+         * @param {Event} event The click event.
+         */
+        function handleUseSkill(event) {
+            const skillId = event.currentTarget.dataset.id;
+            const skill = state.skills.find(s => s.id === skillId);
+            if (skill && skill.unlocked && !skill.cooldown) {
+                if (skillId === 'shadow-extraction') {
+                    state.player.exp += skill.effect.exp;
+                    showToast(`Used ${skill.name}! You gained ${skill.effect.exp} EXP!`, 'success');
+                    skill.cooldown = Date.now();
+                    checkLevelUp();
+                }
+            } else {
+                 showToast("Skill is not ready to be used.", 'danger');
+            }
+            updateUI();
+            saveState();
+        }
+        /**
+         * Checks for and updates skill cooldowns.
+         */
+        function checkCooldowns() {
+            const now = Date.now();
+            state.skills.forEach(skill => {
+                if (skill.cooldown && now - skill.cooldown > skill.cooldownDuration) {
+                    skill.cooldown = null;
+                }
+            });
+            saveState();
+            if (state.activePage === 'skills') {
+                updateUI(); // Only update UI if on the skills page to avoid performance issues
+            }
+        }
+        /**
+         * Handles stat point allocation from the modal.
+         */
+        function handleStatAllocation(event) {
+            if (state.player.statPoints <= 0) return;
+            const stat = event.currentTarget.dataset.stat;
+            if (stat) {
+                state.player.stats[stat]++;
+                state.player.statPoints--;
+                updateUI();
+                saveState();
+                if (state.player.statPoints === 0) {
+                     showToast("All stat points allocated!", 'success');
+                     toggleModal(statModal, false);
+                }
+            }
+        }
+        /**
+         * Toggles the visibility of a modal.
+         * @param {HTMLElement} modal The modal element.
+         * @param {boolean} show Whether to show or hide the modal.
+         */
+        function toggleModal(modal, show) {
+            if (show) {
+                modal.classList.remove('hidden');
+            } else {
+                modal.classList.add('hidden');
+            }
+        }
+        /**
+         * Toggles the active page.
+         * @param {string} pageName The name of the page to activate.
+         */
+        function togglePage(pageName) {
+            state.activePage = pageName;
+            updateUI();
+            saveState();
+        }
+        // Event Listeners
+        document.addEventListener('DOMContentLoaded', () => {
+            loadState();
+            updateUI();
+            // Check for cooldowns every second
+            setInterval(checkCooldowns, 1000);
+        });
+        // Modal and UI Controls
+        statPointsBtn.addEventListener('click', () => toggleModal(statModal, true));
+        cancelAddQuestBtn.addEventListener('click', () => toggleModal(questModal, false));
+        confirmAddQuestBtn.addEventListener('click', () => {
+            const questName = newQuestNameInput.value.trim();
+            const questType = newQuestTypeSelect.value;
+            const questGoal = parseInt(newQuestGoalInput.value);
+            if (!questName || isNaN(questGoal) || questGoal <= 0) {
+                showToast('Please enter a valid quest name and goal.', 'danger');
+                return;
+            }
+            state.quests.push({ id: crypto.randomUUID(), name: questName, description: `Custom quest to boost ${questType}`, stat: questType, xp: 50, reward: 5, completed: false, progress: 0, goal: questGoal });
+            saveState();
+            updateUI();
+            toggleModal(questModal, false);
+            showToast('New quest added successfully!', 'success');
+        });
+        closeStatModalBtn.addEventListener('click', () => toggleModal(statModal, false));
+        statPointBtns.forEach(btn => btn.addEventListener('click', handleStatAllocation));
+        resetBtn.addEventListener('click', () => toggleModal(resetModal, true));
+        cancelResetModalBtn.addEventListener('click', () => toggleModal(resetModal, false));
+        confirmResetModalBtn.addEventListener('click', () => {
+            localStorage.removeItem(appId);
+            window.location.reload();
+        });
+        // Navigation
+        navButtons.forEach(btn => {
+            btn.addEventListener('click', () => {
+                navButtons.forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                togglePage(btn.dataset.page);
+            });
+        });
+
+        // Pose Detection Logic for Training Page
+        function startTraining() {
+            const startBtn = document.getElementById('start-training-btn');
+            const stopBtn = document.getElementById('stop-training-btn');
+            startBtn.classList.add('hidden');
+            stopBtn.classList.remove('hidden');
+
+            video = document.getElementById('video-feed');
+            canvas = document.getElementById('pose-canvas');
+            ctx = canvas.getContext('2d');
+
+            // Initialize MediaPipe Pose
+            pose = new Pose({
+                locateFile: (file) => {
+                    return `https://cdn.jsdelivr.net/npm/@mediapipe/pose/${file}`;
+                }
+            });
+
+            pose.setOptions({
+                modelComplexity: 1,
+                smoothLandmarks: true,
+                enableSegmentation: false,
+                minDetectionConfidence: 0.5,
+                minTrackingConfidence: 0.5
+            });
+
+            pose.onResults(onResults);
+
+            // Start camera with optimized settings
+            const camera = new Camera(video, {
+                onFrame: async () => {
+                    await pose.send({image: video});
+                },
+                width: 640,
+                height: 480
+            });
+
+            camera.start();
+            
+            // Set canvas dimensions after video is loaded
+            video.addEventListener('loadedmetadata', () => {
+                canvas.width = video.videoWidth;
+                canvas.height = video.videoHeight;
+            });
+            
+            // Reset counters
+            pushupCount = 0;
+            hasReachedBottom = false;
+            currentStage = "start";
+            document.getElementById('pushup-count').textContent = "0";
+        }
+
+        function stopTraining() {
+            const startBtn = document.getElementById('start-training-btn');
+            const stopBtn = document.getElementById('stop-training-btn');
+            startBtn.classList.remove('hidden');
+            stopBtn.classList.add('hidden');
+
+            if (video?.srcObject) {
+                video.srcObject.getTracks().forEach(t => t.stop());
+                video.srcObject = null;
+            }
+            if (animationFrameId) cancelAnimationFrame(animationFrameId);
+            if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+
+        function onResults(results) {
+            if (!ctx || !canvas) return;
+            
+            ctx.save();
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(results.image, 0, 0, canvas.width, canvas.height);
+
+            if (results.poseLandmarks) {
+                // Draw pose landmarks and connections
+                drawConnectors(ctx, results.poseLandmarks, POSE_CONNECTIONS, 
+                    {color: '#00FF00', lineWidth: 2});
+                drawLandmarks(ctx, results.poseLandmarks, 
+                    {color: '#FF0000', lineWidth: 5});
+                
+                checkPushupForm(results.poseLandmarks);
+            }
+            ctx.restore();
+        }
+
+        function calculateAngle(a, b, c) {
+            const radians = Math.atan2(c.y - b.y, c.x - b.x) - Math.atan2(a.y - b.y, a.x - b.x);
+            let angle = Math.abs(radians * 180.0 / Math.PI);
+            if (angle > 180) {
+                angle = 360 - angle;
+            }
+            return angle;
+        }
+
+        function checkPushupForm(landmarks) {
+            const feedbackBox = document.getElementById('training-message');
+            const pushupCountDisplay = document.getElementById('pushup-count');
+            
+            if (!landmarks || landmarks.length < 33) {
+                feedbackBox.textContent = "Adjust your position to fit in the frame.";
+                return;
+            }
+
+            // Get key landmarks for pushup detection
+            const rightShoulder = landmarks[12];
+            const rightElbow = landmarks[14];
+            const rightWrist = landmarks[16];
+            const leftShoulder = landmarks[11];
+            const leftElbow = landmarks[13];
+            const leftWrist = landmarks[15];
+            const rightHip = landmarks[24];
+            const leftHip = landmarks[23];
+            const rightAnkle = landmarks[28];
+            const leftAnkle = landmarks[27];
+
+            // Calculate average angles for better accuracy
+            const rightElbowAngle = calculateAngle(rightShoulder, rightElbow, rightWrist);
+            const leftElbowAngle = calculateAngle(leftShoulder, leftElbow, leftWrist);
+            const elbowAngle = (rightElbowAngle + leftElbowAngle) / 2;
+
+            // Check body alignment (back straightness)
+            const shoulderAvgY = (rightShoulder.y + leftShoulder.y) / 2;
+            const hipAvgY = (rightHip.y + leftHip.y) / 2;
+            const ankleAvgY = (rightAnkle.y + leftAnkle.y) / 2;
+            
+            // Calculate if body is roughly straight (shoulder, hip, ankle in line)
+            const hipToShoulder = Math.abs(hipAvgY - shoulderAvgY);
+            const ankleToHip = Math.abs(ankleAvgY - hipAvgY);
+            const bodyStraightness = Math.abs(hipToShoulder - ankleToHip) < 0.1;
+
+            // Improved rep counting logic with state machine
+            const currentTime = Date.now();
+            
+            if (elbowAngle > 160 && bodyStraightness) {
+                // Starting position (arms extended)
+                feedbackBox.textContent = "Good form! Lower down for a rep.";
+                currentStage = "down";
+            } 
+            else if (elbowAngle < 90 && bodyStraightness) {
+                // Bottom position
+                feedbackBox.textContent = "Great depth! Push back up.";
+                currentStage = "up";
+                hasReachedBottom = true;
+            } 
+            else if (elbowAngle < 90 && !bodyStraightness) {
+                // Poor form at bottom
+                feedbackBox.textContent = "Keep your back straight! Don't sag your hips.";
+                currentStage = "start";
+                hasReachedBottom = false;
+            } 
+            else if (elbowAngle > 90 && elbowAngle < 160 && bodyStraightness && currentStage === "up") {
+                // Coming up from bottom position with good form
+                feedbackBox.textContent = "Strong push! Almost there.";
+            }
+            else if (bodyStraightness) {
+                // In between positions with good form
+                feedbackBox.textContent = "Maintain straight body line.";
+            }
+            else {
+                // Poor form
+                feedbackBox.textContent = "Keep your body straight - align shoulders, hips, and ankles.";
+                currentStage = "start";
+                hasReachedBottom = false;
+            }
+
+            // Count rep only when completing full motion with good form
+            if (hasReachedBottom && 
+                elbowAngle > 160 && 
+                bodyStraightness && 
+                currentStage === "up" &&
+                currentTime - lastRepTime > repCooldown) {
+                
+                pushupCount++;
+                pushupCountDisplay.textContent = pushupCount;
+                showToast(`Rep ${pushupCount} counted!`, 'success');
+                
+                // Play success sound
+                try {
+                    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                    const oscillator = audioCtx.createOscillator();
+                    const gainNode = audioCtx.createGain();
+                    
+                    oscillator.type = 'sine';
+                    oscillator.frequency.setValueAtTime(600, audioCtx.currentTime);
+                    oscillator.connect(gainNode);
+                    gainNode.connect(audioCtx.destination);
+                    gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
+                    
+                    oscillator.start();
+                    gainNode.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.3);
+                    oscillator.stop(audioCtx.currentTime + 0.3);
+                } catch (e) {
+                    console.log("Audio context error:", e);
+                }
+                
+                lastRepTime = currentTime;
+                currentStage = "down";
+                hasReachedBottom = false; // Reset for next rep
+            }
+        }
+    </script>
+</body>
+</html>

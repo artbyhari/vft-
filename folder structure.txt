@@ -1,0 +1,25 @@
+dataset/
+├── train/
+│   ├── correct_form/
+│   │   ├── squat_correct_1.jpg
+│   │   └── ...
+│   ├── incorrect_form/
+│   │   ├── squat_error_1.jpg
+│   │   └── ...
+│   └── [and all other sub-categories]
+├── val/
+│   ├── correct_form/
+│   │   ├── squat_correct_200.jpg
+│   │   └── ...
+│   ├── incorrect_form/
+│   │   ├── squat_error_200.jpg
+│   │   └── ...
+│   └── [and all other sub-categories]
+└── test/
+    ├── correct_form/
+    │   ├── squat_correct_500.jpg
+    │   └── ...
+    ├── incorrect_form/
+    │   ├── squat_error_500.jpg
+    │   └── ...
+    └── [and all other sub-categories]
